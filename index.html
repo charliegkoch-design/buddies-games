@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moto Tricks 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0f; overflow: hidden; font-family: 'Courier New', monospace; }
+  #canvas { display: block; }
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none; color: #fff;
+  }
+  #score-panel {
+    position: absolute; top: 20px; left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+  }
+  #score-label { font-size: 11px; letter-spacing: 3px; color: #aaa; text-transform: uppercase; }
+  #score { font-size: 52px; font-weight: bold; color: #fff; text-shadow: 0 0 20px #f90, 0 0 40px #f60; line-height: 1; }
+  #multiplier { font-size: 18px; color: #f90; margin-top: 2px; min-height: 24px; }
+  #trick-feed {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center; pointer-events: none;
+  }
+  .trick-name {
+    font-size: 36px; font-weight: bold; color: #0ff;
+    text-shadow: 0 0 20px #0ff, 0 0 40px #08f;
+    animation: trickPop 1.4s ease-out forwards;
+    white-space: nowrap;
+  }
+  @keyframes trickPop {
+    0%   { opacity: 0; transform: scale(0.5) translateY(20px); }
+    20%  { opacity: 1; transform: scale(1.2) translateY(0); }
+    60%  { opacity: 1; transform: scale(1) translateY(0); }
+    100% { opacity: 0; transform: scale(0.9) translateY(-30px); }
+  }
+  #combo-text {
+    font-size: 22px; color: #f90;
+    text-shadow: 0 0 10px #f90;
+    animation: trickPop 1.4s ease-out forwards;
+    white-space: nowrap;
+  }
+  #stats {
+    position: absolute; top: 20px; left: 20px;
+    font-size: 12px; color: #888; line-height: 1.8;
+  }
+  #stats span { color: #ccc; }
+  #controls {
+    position: absolute; bottom: 20px; left: 20px;
+    font-size: 11px; color: #555; line-height: 2;
+  }
+  #controls b { color: #888; }
+  #boost-bar-wrap {
+    position: absolute; bottom: 20px; right: 20px;
+    text-align: right;
+  }
+  #boost-label { font-size: 10px; letter-spacing: 2px; color: #888; margin-bottom: 4px; }
+  #boost-bar-bg {
+    width: 120px; height: 8px; background: #222;
+    border-radius: 4px; overflow: hidden; margin-left: auto;
+  }
+  #boost-bar {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #f60, #f90);
+    border-radius: 4px;
+    transition: width 0.1s;
+    box-shadow: 0 0 8px #f60;
+  }
+  #speed-wrap {
+    position: absolute; bottom: 50px; right: 20px;
+    text-align: right;
+  }
+  #speed-val { font-size: 28px; color: #fff; }
+  #speed-unit { font-size: 10px; color: #888; letter-spacing: 2px; }
+  #airtime-bar-wrap {
+    position: absolute; bottom: 40px; left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  #airtime-bar-wrap.visible { opacity: 1; }
+  #airtime-label { font-size: 10px; letter-spacing: 2px; color: #0ff; margin-bottom: 4px; }
+  #airtime-bar-bg {
+    width: 200px; height: 6px; background: #222;
+    border-radius: 3px; overflow: hidden;
+  }
+  #airtime-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #0ff, #0af);
+    border-radius: 3px;
+    box-shadow: 0 0 8px #0ff;
+    transition: width 0.05s;
+  }
+  #best-score {
+    position: absolute; top: 20px; right: 20px;
+    text-align: right;
+  }
+  #best-label { font-size: 10px; letter-spacing: 2px; color: #555; }
+  #best-val { font-size: 20px; color: #666; }
+  #crashed {
+    position: fixed; inset: 0;
+    background: rgba(200,0,0,0.15);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  #crashed.show { opacity: 1; pointer-events: all; }
+  #crashed h2 { font-size: 60px; color: #f33; text-shadow: 0 0 30px #f00; margin-bottom: 10px; }
+  #crashed p { font-size: 18px; color: #aaa; margin-bottom: 30px; }
+  #crashed button {
+    padding: 12px 40px; font-size: 16px; font-family: inherit;
+    background: #f33; color: #fff; border: none; border-radius: 4px;
+    cursor: pointer; letter-spacing: 2px;
+    box-shadow: 0 0 20px #f00;
+  }
+  #crashed button:hover { background: #f55; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="hud">
+  <div id="score-panel">
+    <div id="score-label">Score</div>
+    <div id="score">0</div>
+    <div id="multiplier"></div>
+  </div>
+  <div id="stats">
+    AIR TIME <span id="stat-air">0.0s</span><br>
+    FLIPS <span id="stat-flips">0</span><br>
+    SPINS <span id="stat-spins">0</span>
+  </div>
+  <div id="best-score">
+    <div id="best-label">BEST</div>
+    <div id="best-val">0</div>
+  </div>
+  <div id="trick-feed"></div>
+  <div id="controls">
+    <b>W / ↑</b> Accelerate &nbsp; <b>S / ↓</b> Brake<br>
+    <b>A / ←</b> Lean Left &nbsp; <b>D / →</b> Lean Right<br>
+    <b>↑ (air)</b> Backflip &nbsp; <b>↓ (air)</b> Frontflip<br>
+    <b>Q / E (air)</b> Barrel Roll &nbsp; <b>Shift</b> Boost<br>
+    <b>R</b> Reset
+  </div>
+  <div id="boost-bar-wrap">
+    <div id="boost-label">BOOST</div>
+    <div id="boost-bar-bg"><div id="boost-bar"></div></div>
+  </div>
+  <div id="speed-wrap">
+    <div id="speed-val">0</div>
+    <div id="speed-unit">KM/H</div>
+  </div>
+  <div id="airtime-bar-wrap" id="airwrap">
+    <div id="airtime-label">AIR TIME</div>
+    <div id="airtime-bar-bg"><div id="airtime-bar"></div></div>
+  </div>
+</div>
+<div id="crashed">
+  <h2>CRASHED!</h2>
+  <p id="crash-score-msg">You scored 0 points</p>
+  <button onclick="resetGame()">TRY AGAIN</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ─── Scene Setup ────────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0a1f, 0.012);
+
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 800);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ─── Lighting ────────────────────────────────────────────────────────────────
+const ambient = new THREE.AmbientLight(0x223366, 1.2);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xfff5e0, 2.5);
+sun.position.set(50, 80, 30);
+sun.castShadow = true;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 400;
+sun.shadow.camera.left = -120;
+sun.shadow.camera.right = 120;
+sun.shadow.camera.top = 120;
+sun.shadow.camera.bottom = -120;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.001;
+scene.add(sun);
+
+const fillLight = new THREE.DirectionalLight(0x4466ff, 0.6);
+fillLight.position.set(-30, 20, -40);
+scene.add(fillLight);
+
+// ─── Sky ─────────────────────────────────────────────────────────────────────
+const skyGeo = new THREE.SphereGeometry(500, 16, 8);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: {
+    topColor: { value: new THREE.Color(0x0a0a2e) },
+    botColor: { value: new THREE.Color(0x1a1a3e) },
+  },
+  vertexShader: `varying vec3 vPos; void main(){ vPos=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `varying vec3 vPos; uniform vec3 topColor,botColor;
+    void main(){ float t=clamp((vPos.y+100.)/400.,0.,1.); gl_FragColor=vec4(mix(botColor,topColor,t),1.); }`
+});
+scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+// Add stars
+const starGeo = new THREE.BufferGeometry();
+const starVerts = [];
+for (let i = 0; i < 2000; i++) {
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1);
+  const r = 400 + Math.random() * 50;
+  starVerts.push(Math.sin(phi)*Math.cos(theta)*r, Math.cos(phi)*r, Math.sin(phi)*Math.sin(theta)*r);
+}
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.8, sizeAttenuation: true })));
+
+// ─── Materials ────────────────────────────────────────────────────────────────
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, roughness: 0.9, metalness: 0.0 });
+const rampMat   = new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: 0.7, metalness: 0.2 });
+const halfpipeMat = new THREE.MeshStandardMaterial({ color: 0x1e2d4a, roughness: 0.6, metalness: 0.3 });
+const markMat   = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+
+// ─── Ground ───────────────────────────────────────────────────────────────────
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 40, 40), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Grid lines on ground
+const gridHelper = new THREE.GridHelper(600, 60, 0x223366, 0x112244);
+gridHelper.position.y = 0.01;
+scene.add(gridHelper);
+
+// ─── Track Markings ───────────────────────────────────────────────────────────
+function addTrackMark(x, z, w, d) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), markMat.clone());
+  m.material.opacity = 0.08; m.material.transparent = true;
+  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z);
+  scene.add(m);
+}
+for (let i = -200; i <= 200; i += 20) addTrackMark(0, i, 6, 1);
+
+// ─── Collision Surfaces Registry ─────────────────────────────────────────────
+const surfaces = []; // {mesh, type:'flat'|'ramp'|'halfpipe', normal, yFunc}
+
+function addFlatSurface(mesh, y) {
+  surfaces.push({ mesh, type: 'flat', y });
+}
+
+// ─── Ramp Builder ─────────────────────────────────────────────────────────────
+function buildRamp(x, z, angle, length, width, height, rotY = 0) {
+  const geo = new THREE.BoxGeometry(width, height, length);
+  const mesh = new THREE.Mesh(geo, rampMat);
+  mesh.position.set(x, height / 2 - 0.5, z);
+  mesh.rotation.y = rotY;
+
+  // Tilt
+  const tilt = angle * (Math.PI / 180);
+  mesh.rotation.x = tilt;
+
+  // Raise so bottom touches ground
+  const dy = (length / 2) * Math.sin(Math.abs(tilt));
+  mesh.position.y = height / 2 + dy * 0.5;
+
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh);
+
+  const rampData = { mesh, type: 'ramp', angle: tilt, rotY, width, length, x, z };
+  surfaces.push(rampData);
+  return rampData;
+}
+
+// ─── Half-pipe Builder ────────────────────────────────────────────────────────
+function buildHalfpipe(x, z, rotY = 0) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = rotY;
+
+  const segments = 20;
+  const radius = 8, length = 30, thickness = 0.4;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const angle = -Math.PI / 2 + t * Math.PI;
+    const cy = radius + radius * Math.sin(angle - Math.PI / 2);
+    const cz = radius * Math.cos(angle - Math.PI / 2);
+    const seg = new THREE.Mesh(
+      new THREE.BoxGeometry(length, thickness, radius * Math.PI / segments + 0.1),
+      halfpipeMat
+    );
+    seg.position.set(0, cy + thickness / 2, cz);
+    seg.rotation.z = angle;
+    seg.castShadow = true; seg.receiveShadow = true;
+    group.add(seg);
+  }
+  scene.add(group);
+}
+
+// ─── Track Layout ─────────────────────────────────────────────────────────────
+addFlatSurface(ground, 0);
+
+// Main ramps
+buildRamp(0, -60, -20, 18, 10, 1, 0);   // launch ramp forward
+buildRamp(0, 40, 20, 18, 10, 1, 0);    // landing ramp
+buildRamp(0, -100, -18, 14, 10, 1, 0); // second launch
+buildRamp(0, 80, 18, 14, 10, 1, 0);
+buildRamp(-40, 0, -20, 18, 10, 1, Math.PI / 2); // side ramp
+buildRamp(40, 0, -20, 18, 10, 1, -Math.PI / 2);
+buildRamp(0, -150, -22, 22, 12, 1.5, 0); // big ramp
+buildRamp(0, 130, 22, 22, 12, 1.5, 0);
+
+// Halfpipes
+buildHalfpipe(-70, 0, Math.PI / 2);
+buildHalfpipe(70, 0, -Math.PI / 2);
+
+// Elevated platform
+const platGeo = new THREE.BoxGeometry(20, 2, 30);
+const plat = new THREE.Mesh(platGeo, rampMat);
+plat.position.set(0, 1, -15);
+plat.castShadow = true; plat.receiveShadow = true;
+scene.add(plat);
+surfaces.push({ mesh: plat, type: 'flat', y: 2 });
+
+// Platform ramp in
+buildRamp(0, -30, -12, 12, 10, 1, 0);
+
+// Decorative light poles
+function addPole(x, z) {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 12, 8), new THREE.MeshStandardMaterial({ color: 0x445566 }));
+  pole.position.set(x, 6, z);
+  pole.castShadow = true;
+  scene.add(pole);
+  const light = new THREE.PointLight(0x88aaff, 1.5, 40);
+  light.position.set(x, 12.5, z);
+  scene.add(light);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), new THREE.MeshStandardMaterial({ color: 0x88aaff, emissive: 0x88aaff, emissiveIntensity: 3 }));
+  bulb.position.copy(light.position);
+  scene.add(bulb);
+}
+[[-30,-80],[30,-80],[-30,60],[30,60],[-80,0],[80,0],[-30,-140],[30,-140]].forEach(([x,z]) => addPole(x,z));
+
+// ─── Motorcycle ───────────────────────────────────────────────────────────────
+const motoGroup = new THREE.Group();
+scene.add(motoGroup);
+
+const chromeMat  = new THREE.MeshStandardMaterial({ color: 0xccddee, roughness: 0.1, metalness: 0.95 });
+const bodyMat    = new THREE.MeshStandardMaterial({ color: 0xff2200, roughness: 0.3, metalness: 0.6 });
+const darkMat    = new THREE.MeshStandardMaterial({ color: 0x111118, roughness: 0.8, metalness: 0.2 });
+const tireMat    = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9, metalness: 0.0 });
+const rimMat     = new THREE.MeshStandardMaterial({ color: 0xaabbcc, roughness: 0.2, metalness: 0.9 });
+const glowMat    = new THREE.MeshStandardMaterial({ color: 0xff4400, emissive: 0xff2200, emissiveIntensity: 2.5, roughness: 0.5 });
+const glassMat   = new THREE.MeshStandardMaterial({ color: 0x88ccff, transparent: true, opacity: 0.4, roughness: 0.0, metalness: 0.1 });
+
+function buildWheel(radius = 0.55, width = 0.18) {
+  const g = new THREE.Group();
+  // Tire
+  const tireGeo = new THREE.TorusGeometry(radius, 0.14, 16, 32);
+  const tire = new THREE.Mesh(tireGeo, tireMat);
+  tire.rotation.y = Math.PI / 2;
+  g.add(tire);
+  // Rim disc
+  const rimDisc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.7, radius * 0.7, 0.04, 20), rimMat);
+  rimDisc.rotation.z = Math.PI / 2;
+  g.add(rimDisc);
+  // Spokes
+  for (let i = 0; i < 6; i++) {
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, radius * 1.3, 4), chromeMat);
+    spoke.rotation.z = Math.PI / 2;
+    spoke.rotation.y = (i / 6) * Math.PI;
+    g.add(spoke);
+  }
+  // Hub
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 12), chromeMat);
+  hub.rotation.z = Math.PI / 2;
+  g.add(hub);
+  return g;
+}
+
+// Frame / body
+const frameGeo = new THREE.BoxGeometry(0.12, 0.24, 1.6);
+const frame = new THREE.Mesh(frameGeo, chromeMat);
+frame.position.y = 0.7;
+motoGroup.add(frame);
+
+// Engine block
+const engine = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.45), darkMat);
+engine.position.set(0, 0.6, -0.05);
+motoGroup.add(engine);
+
+// Fuel tank
+const tank = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.5), bodyMat);
+tank.position.set(0, 0.92, -0.1);
+motoGroup.add(tank);
+
+// Seat
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.52), darkMat);
+seat.position.set(0, 1.02, 0.22);
+motoGroup.add(seat);
+
+// Fairing / windshield area
+const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.18), bodyMat);
+fairing.position.set(0, 0.82, -0.55);
+motoGroup.add(fairing);
+
+const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.04), glassMat);
+windshield.position.set(0, 0.98, -0.52);
+windshield.rotation.x = -0.3;
+motoGroup.add(windshield);
+
+// Headlight
+const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3 }));
+headlight.position.set(0, 0.78, -0.68);
+motoGroup.add(headlight);
+
+const headlightBeam = new THREE.SpotLight(0xfff5d0, 3, 25, 0.35, 0.8);
+headlightBeam.position.set(0, 0.78, -0.68);
+motoGroup.add(headlightBeam);
+const headlightTarget = new THREE.Object3D();
+headlightTarget.position.set(0, 0, -10);
+motoGroup.add(headlightTarget);
+headlightBeam.target = headlightTarget;
+
+// Exhaust pipes
+for (const side of [-0.14, 0.14]) {
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.028, 0.9, 8), chromeMat);
+  pipe.rotation.z = Math.PI / 2;
+  pipe.position.set(side, 0.48, 0.35);
+  motoGroup.add(pipe);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.030, 0.1, 8), glowMat);
+  tip.rotation.z = Math.PI / 2;
+  tip.position.set(side + (side > 0 ? 0.48 : -0.48), 0.48, 0.35);
+  motoGroup.add(tip);
+}
+
+// Handlebars
+const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 8), chromeMat);
+handleBar.rotation.z = Math.PI / 2;
+handleBar.position.set(0, 1.02, -0.52);
+motoGroup.add(handleBar);
+
+for (const side of [-0.35, 0.35]) {
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8), darkMat);
+  grip.rotation.z = Math.PI / 2;
+  grip.position.set(side, 1.02, -0.52);
+  motoGroup.add(grip);
+}
+
+// Fork / front suspension
+const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 8), chromeMat);
+fork.rotation.x = 0.25;
+fork.position.set(0, 0.5, -0.72);
+motoGroup.add(fork);
+
+// Rear swing arm
+const swingArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 8), darkMat);
+swingArm.rotation.x = 0.15;
+swingArm.position.set(0, 0.52, 0.58);
+motoGroup.add(swingArm);
+
+// Wheels
+const frontWheel = buildWheel();
+frontWheel.position.set(0, 0.55, -0.92);
+motoGroup.add(frontWheel);
+
+const rearWheel = buildWheel();
+rearWheel.position.set(0, 0.55, 0.88);
+motoGroup.add(rearWheel);
+
+// Rider
+const riderGroup = new THREE.Group();
+const helmetMat = new THREE.MeshStandardMaterial({ color: 0xff3300, roughness: 0.2, metalness: 0.5 });
+const helmetVisorMat = new THREE.MeshStandardMaterial({ color: 0x334455, transparent: true, opacity: 0.6, roughness: 0, metalness: 0.3 });
+const suitMat = new THREE.MeshStandardMaterial({ color: 0x222233, roughness: 0.8, metalness: 0.1 });
+
+// Torso
+const torso = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.4, 0.28), suitMat);
+torso.position.set(0, 1.4, 0.1);
+riderGroup.add(torso);
+
+// Head
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), helmetMat);
+head.position.set(0, 1.75, 0.0);
+riderGroup.add(head);
+const visor = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), helmetVisorMat);
+visor.position.set(0, 1.73, -0.06);
+visor.rotation.x = 0.4;
+riderGroup.add(visor);
+
+// Arms
+for (const side of [-0.18, 0.18]) {
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.38, 8), suitMat);
+  arm.position.set(side, 1.32, -0.22);
+  arm.rotation.x = -0.7;
+  riderGroup.add(arm);
+}
+
+// Legs
+for (const side of [-0.1, 0.1]) {
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.1), suitMat);
+  leg.position.set(side, 1.06, 0.24);
+  riderGroup.add(leg);
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.18), darkMat);
+  boot.position.set(side, 0.85, 0.28);
+  riderGroup.add(boot);
+}
+
+motoGroup.add(riderGroup);
+
+// Cast/receive shadows for all motorcycle parts
+motoGroup.traverse(obj => {
+  if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+});
+
+// ─── Physics State ────────────────────────────────────────────────────────────
+let pos = new THREE.Vector3(0, 1, 0);
+let vel = new THREE.Vector3(0, 0, 0);
+let heading = 0;          // Y rotation (radians) — facing -Z
+let pitch = 0;            // X rotation (lean fwd/back visual)
+let roll = 0;             // Z rotation (lean left/right visual)
+let pitchVel = 0;
+let rollVel = 0;
+let airRot = new THREE.Euler(0, 0, 0);  // in-air trick rotations
+let onGround = true;
+let airTime = 0;
+let wheelSpin = 0;
+let boostFuel = 1.0;
+
+// Trick accumulators (full rotations while in air)
+let flipCount = 0;   // backflips (+) frontflips (-)
+let spinCount = 0;   // right (+) left (-) spins
+let prevFlipTotal = 0;
+let prevSpinTotal = 0;
+let trickRotX = 0;   // raw radians accumulated in air (X axis)
+let trickRotZ = 0;   // raw radians accumulated in air (Z axis)
+
+// Score
+let sessionScore = 0;
+let bestScore = 0;
+let crashed = false;
+
+// ─── Input ────────────────────────────────────────────────────────────────────
+const keys = {};
+document.addEventListener('keydown', e => { keys[e.code] = true; e.preventDefault(); });
+document.addEventListener('keyup',   e => { keys[e.code] = false; });
+
+// ─── Trick Feed ───────────────────────────────────────────────────────────────
+const trickFeed = document.getElementById('trick-feed');
+let trickTimeout = null;
+function showTrick(name, points, combo) {
+  trickFeed.innerHTML = '';
+  const d = document.createElement('div');
+  d.className = 'trick-name';
+  d.textContent = name + (points ? `  +${points}` : '');
+  trickFeed.appendChild(d);
+  if (combo > 1) {
+    const c = document.createElement('div');
+    c.id = 'combo-text';
+    c.textContent = `${combo}x COMBO!`;
+    trickFeed.appendChild(c);
+  }
+}
+
+// ─── Ground Height ────────────────────────────────────────────────────────────
+function getGroundY(x, z) {
+  // Check elevated platform
+  if (Math.abs(x) < 10 && z > -30 && z < 0) return 2.0;
+  // Check ramps — simplified: return 0 (true collision is done in physics step)
+  return 0;
+}
+
+// ─── Physics Update ──────────────────────────────────────────────────────────
+const GRAVITY   = 25;
+const MAX_SPEED = 28;
+const ACCEL     = 14;
+const BRAKE     = 22;
+const TURN_RATE = 1.4;
+const BOOST_ACCEL = 28;
+const BOOST_REGEN = 0.08;
+const BOOST_DRAIN = 0.35;
+const AIR_FLIP_RATE = 2.8;
+const AIR_SPIN_RATE = 2.2;
+const MAX_AIRTIME = 6.0;
+
+let comboMultiplier = 1;
+let lastLandingTime = 0;
+let consecutiveTricks = 0;
+
+function radToDeg(r) { return r * 180 / Math.PI; }
+
+function checkTricks(dt) {
+  if (onGround) return;
+
+  const flipInput  = (keys['ArrowUp']   || keys['KeyW']) ? 1 : (keys['ArrowDown'] || keys['KeyS']) ? -1 : 0;
+  const spinInput  = (keys['KeyE'])                      ? 1 : (keys['KeyQ'])                      ? -1 : 0;
+
+  trickRotX += flipInput * AIR_FLIP_RATE * dt;
+  trickRotZ += spinInput * AIR_SPIN_RATE * dt;
+
+  // Detect complete rotations
+  const newFlipTotal  = Math.floor(Math.abs(trickRotX) / (Math.PI * 2));
+  const newSpinTotal  = Math.floor(Math.abs(trickRotZ) / (Math.PI * 2));
+
+  if (newFlipTotal > flipCount) {
+    flipCount = newFlipTotal;
+    const isBack = trickRotX > 0;
+    const pts = 500 * flipCount;
+    sessionScore += pts;
+    showTrick(isBack ? 'BACKFLIP!' : 'FRONTFLIP!', pts, consecutiveTricks + 1);
+    consecutiveTricks++;
+  }
+  if (newSpinTotal > spinCount) {
+    spinCount = newSpinTotal;
+    const isRight = trickRotZ > 0;
+    const pts = 300 * spinCount;
+    sessionScore += pts;
+    showTrick(isRight ? '360 SPIN!' : '360 SPIN!', pts, consecutiveTricks + 1);
+    consecutiveTricks++;
+  }
+
+  // Apply rotations visually
+  airRot.x = trickRotX;
+  airRot.z = trickRotZ;
+}
+
+function onLand(hardLanding) {
+  if (!onGround) {
+    onGround = true;
+
+    if (airTime > 0.5 && (flipCount + spinCount) > 0) {
+      // Bonus for air time
+      const airBonus = Math.floor(airTime * 100);
+      sessionScore += airBonus;
+
+      // Multiplier
+      const multi = 1 + (flipCount + spinCount) * 0.5 + Math.floor(airTime * 0.2);
+      sessionScore = Math.floor(sessionScore * (multi > 1 ? 1.1 : 1));
+
+      lastLandingTime = Date.now();
+    }
+
+    // Reset air tricks
+    flipCount = 0; spinCount = 0;
+    trickRotX = 0; trickRotZ = 0;
+    airRot.set(0, 0, 0);
+    airTime = 0;
+
+    // Crash if landing at extreme angle
+    const absRoll = Math.abs(roll);
+    const absPitch = Math.abs(pitch);
+    if ((absRoll > 1.2 || absPitch > 1.4) && hardLanding) {
+      triggerCrash();
+    }
+  }
+}
+
+function triggerCrash() {
+  crashed = true;
+  document.getElementById('crash-score-msg').textContent = `You scored ${sessionScore.toLocaleString()} points`;
+  document.getElementById('crashed').classList.add('show');
+  if (sessionScore > bestScore) bestScore = sessionScore;
+  document.getElementById('best-val').textContent = bestScore.toLocaleString();
+}
+
+window.resetGame = function() {
+  pos.set(0, 1.2, 0);
+  vel.set(0, 0, 0);
+  heading = 0; pitch = 0; roll = 0; pitchVel = 0; rollVel = 0;
+  onGround = true; airTime = 0; crashed = false;
+  flipCount = 0; spinCount = 0; trickRotX = 0; trickRotZ = 0;
+  airRot.set(0, 0, 0);
+  sessionScore = 0; consecutiveTricks = 0; boostFuel = 1.0;
+  document.getElementById('crashed').classList.remove('show');
+};
+
+function updatePhysics(dt) {
+  if (crashed) return;
+
+  const throttle = (keys['ArrowUp']   || keys['KeyW']) ? 1 : 0;
+  const braking  = (keys['ArrowDown'] || keys['KeyS']) ? 1 : 0;
+  const steerL   = (keys['ArrowLeft'] || keys['KeyA']) ? 1 : 0;
+  const steerR   = (keys['ArrowRight']|| keys['KeyD']) ? 1 : 0;
+  const boosting = (keys['ShiftLeft'] || keys['ShiftRight']) && boostFuel > 0;
+
+  if (keys['KeyR']) resetGame();
+
+  const dir = new THREE.Vector3(-Math.sin(heading), 0, -Math.cos(heading));
+
+  // ── On ground ──
+  if (onGround) {
+    const speed = vel.dot(dir);
+
+    // Steering
+    if (Math.abs(speed) > 0.5) {
+      heading -= (steerL - steerR) * TURN_RATE * dt * Math.sign(speed);
+    }
+
+    // Acceleration
+    let accelForce = 0;
+    if (throttle) {
+      accelForce = boosting ? BOOST_ACCEL : ACCEL;
+      if (boosting) boostFuel = Math.max(0, boostFuel - BOOST_DRAIN * dt);
+    } else {
+      if (!boosting) boostFuel = Math.min(1, boostFuel + BOOST_REGEN * dt);
+    }
+    if (braking) accelForce = -BRAKE;
+
+    // Apply acceleration
+    const targetVel = dir.clone().multiplyScalar(
+      Math.max(-8, Math.min(boosting ? MAX_SPEED * 1.4 : MAX_SPEED, speed + accelForce * dt))
+    );
+    vel.x = targetVel.x;
+    vel.z = targetVel.z;
+
+    // Friction
+    const lateralDir = new THREE.Vector3(-Math.cos(heading), 0, Math.sin(heading));
+    const lateralVel = lateralDir.clone().multiplyScalar(vel.dot(lateralDir));
+    vel.sub(lateralVel.multiplyScalar(0.85));
+
+    // Visual lean
+    const speedFwd = vel.dot(dir);
+    const targetPitch = throttle ? -0.08 : (braking ? 0.12 : 0);
+    const targetRoll  = (steerL - steerR) * 0.25 * Math.min(Math.abs(speedFwd) / 10, 1);
+    pitch += (targetPitch - pitch) * 6 * dt;
+    roll  += (targetRoll  - roll)  * 6 * dt;
+
+    // Ground adhesion
+    const groundY = getGroundY(pos.x, pos.z);
+    vel.y = 0;
+    pos.y = groundY + 0.55;
+
+    // Check ramp launch
+    for (const surf of surfaces) {
+      if (surf.type !== 'ramp') continue;
+      // Simple AABB check for launch
+    }
+  } else {
+    // ── In air ──
+    vel.y -= GRAVITY * dt;
+    airTime += dt;
+
+    // Air control (minor)
+    const airSteer = (steerL - steerR) * 1.2 * dt;
+    heading -= airSteer;
+
+    checkTricks(dt);
+
+    if (airTime > MAX_AIRTIME) triggerCrash();
+  }
+
+  // Move
+  pos.addScaledVector(vel, dt);
+
+  // Bounds
+  pos.x = Math.max(-280, Math.min(280, pos.x));
+  pos.z = Math.max(-280, Math.min(280, pos.z));
+
+  // ── Ground collision ──
+  const groundY = getGroundY(pos.x, pos.z);
+
+  // Ramp collision (approximate — get height from ramp surface)
+  let surfaceY = groundY;
+  let onRamp = false;
+
+  for (const surf of surfaces) {
+    if (surf.type !== 'ramp') continue;
+    const mesh = surf.mesh;
+    const local = new THREE.Vector3(pos.x, pos.y, pos.z);
+    mesh.worldToLocal(local);
+    const hw = surf.width / 2, hl = surf.length / 2;
+    if (Math.abs(local.x) < hw && Math.abs(local.z) < hl) {
+      // Surface of ramp in local space
+      const rampSurfY_local = local.z * Math.sin(-surf.angle) + 0.5;
+      const rampSurfY_world = mesh.localToWorld(new THREE.Vector3(0, rampSurfY_local, local.z)).y;
+      if (rampSurfY_world > surfaceY && pos.y < rampSurfY_world + 1.5) {
+        surfaceY = rampSurfY_world;
+        onRamp = true;
+      }
+    }
+  }
+
+  if (pos.y <= surfaceY + 0.55) {
+    const wasOnGround = onGround;
+    const hardLanding = vel.y < -8;
+    onLand(hardLanding);
+    pos.y = surfaceY + 0.55;
+    vel.y = 0;
+  } else if (pos.y > surfaceY + 0.7 && onGround) {
+    onGround = false;
+  }
+
+  // Boost regen when grounded
+  if (onGround && !boosting && !throttle) {
+    boostFuel = Math.min(1, boostFuel + BOOST_REGEN * dt);
+  }
+}
+
+// ─── Wheel Spin ───────────────────────────────────────────────────────────────
+function updateWheels(dt) {
+  const speed = vel.length();
+  wheelSpin += speed * 3 * dt;
+  frontWheel.rotation.x = -wheelSpin;
+  rearWheel.rotation.x  = -wheelSpin;
+}
+
+// ─── Camera ───────────────────────────────────────────────────────────────────
+const camOffset  = new THREE.Vector3(0, 3.2, 7.5);
+const camTarget  = new THREE.Vector3();
+const camPos     = new THREE.Vector3();
+let camShake     = 0;
+
+function updateCamera(dt) {
+  const speed = vel.length();
+  // Dynamic FOV
+  camera.fov = 65 + speed * 0.6;
+  camera.updateProjectionMatrix();
+
+  // Camera shake on boost
+  camShake *= 0.9;
+  if ((keys['ShiftLeft'] || keys['ShiftRight']) && speed > 10) {
+    camShake = Math.min(camShake + 0.02, 0.08);
+  }
+
+  // Compute desired cam position behind bike
+  const behind = new THREE.Vector3(
+    Math.sin(heading) * camOffset.z,
+    camOffset.y,
+    Math.cos(heading) * camOffset.z
+  );
+  const desiredPos = pos.clone().add(behind);
+  desiredPos.y = Math.max(desiredPos.y, 1.5);
+
+  camPos.lerp(desiredPos, 12 * dt);
+  camPos.x += (Math.random() - 0.5) * camShake;
+  camPos.y += (Math.random() - 0.5) * camShake;
+
+  camTarget.lerp(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 12 * dt);
+
+  camera.position.copy(camPos);
+  camera.lookAt(camTarget);
+}
+
+// ─── Moto Transform ──────────────────────────────────────────────────────────
+function updateMotoTransform() {
+  motoGroup.position.copy(pos);
+
+  // Base rotation from heading
+  motoGroup.rotation.set(0, 0, 0);
+  motoGroup.rotateY(heading + Math.PI); // face forward
+
+  if (onGround) {
+    motoGroup.rotateX(pitch);
+    motoGroup.rotateZ(roll);
+  } else {
+    // Apply trick rotations
+    motoGroup.rotateX(airRot.x);
+    motoGroup.rotateZ(airRot.z);
+    // Natural lean in air
+    motoGroup.rotateX(pitch * 0.5);
+  }
+}
+
+// ─── Particle System (exhaust) ────────────────────────────────────────────────
+const exhaustParticles = [];
+const exhaustGeo = new THREE.BufferGeometry();
+const MAX_PARTICLES = 200;
+const exPositions = new Float32Array(MAX_PARTICLES * 3);
+exhaustGeo.setAttribute('position', new THREE.BufferAttribute(exPositions, 3));
+const exhaustMesh = new THREE.Points(exhaustGeo, new THREE.PointsMaterial({
+  color: 0xff4400, size: 0.3, transparent: true, opacity: 0.7,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+scene.add(exhaustMesh);
+
+let exhaustTimer = 0;
+function updateExhaust(dt) {
+  exhaustTimer += dt;
+  const speed = vel.length();
+
+  if (exhaustTimer > 0.04 && (speed > 2 || (keys['ShiftLeft'] || keys['ShiftRight']))) {
+    exhaustTimer = 0;
+    const count = (keys['ShiftLeft'] || keys['ShiftRight']) ? 4 : 1;
+    for (let i = 0; i < count; i++) {
+      const offset = new THREE.Vector3(
+        (Math.random() - 0.5) * 0.15,
+        0.48,
+        0.88
+      );
+      const worldOffset = offset.applyMatrix4(motoGroup.matrixWorld);
+      exhaustParticles.push({
+        pos: worldOffset.clone(),
+        vel: new THREE.Vector3((Math.random()-0.5)*0.5, 0.3 + Math.random()*0.4, Math.random()*0.3),
+        life: 1.0,
+        decay: 0.8 + Math.random() * 0.5,
+      });
+    }
+  }
+
+  for (let i = exhaustParticles.length - 1; i >= 0; i--) {
+    const p = exhaustParticles[i];
+    p.life -= p.decay * dt;
+    p.pos.addScaledVector(p.vel, dt);
+    p.vel.y += 1.5 * dt;
+    if (p.life <= 0) exhaustParticles.splice(i, 1);
+  }
+
+  const count = Math.min(exhaustParticles.length, MAX_PARTICLES);
+  for (let i = 0; i < count; i++) {
+    exPositions[i * 3]     = exhaustParticles[i].pos.x;
+    exPositions[i * 3 + 1] = exhaustParticles[i].pos.y;
+    exPositions[i * 3 + 2] = exhaustParticles[i].pos.z;
+  }
+  for (let i = count; i < MAX_PARTICLES; i++) {
+    exPositions[i * 3] = exPositions[i * 3 + 1] = exPositions[i * 3 + 2] = 99999;
+  }
+  exhaustGeo.attributes.position.needsUpdate = true;
+}
+
+// ─── Speed Lines (boost effect) ───────────────────────────────────────────────
+const linesGeo = new THREE.BufferGeometry();
+const N_LINES = 80;
+const lineVerts = new Float32Array(N_LINES * 6);
+linesGeo.setAttribute('position', new THREE.BufferAttribute(lineVerts, 3));
+const linesMesh = new THREE.LineSegments(linesGeo, new THREE.LineBasicMaterial({
+  color: 0x4499ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending
+}));
+scene.add(linesMesh);
+
+function updateSpeedLines(dt) {
+  const speed = vel.length();
+  const targetOpacity = ((keys['ShiftLeft'] || keys['ShiftRight']) && speed > 15) ? 0.35 : 0;
+  linesMesh.material.opacity += (targetOpacity - linesMesh.material.opacity) * 8 * dt;
+
+  for (let i = 0; i < N_LINES; i++) {
+    const angle = (i / N_LINES) * Math.PI * 2 + Date.now() * 0.0003;
+    const r = 1.5 + Math.random() * 2;
+    const cx = camera.position.x + Math.cos(angle) * r;
+    const cy = camera.position.y + (Math.random() - 0.5) * 2;
+    const cz = camera.position.z + Math.sin(angle) * r;
+    lineVerts[i * 6]     = cx;
+    lineVerts[i * 6 + 1] = cy;
+    lineVerts[i * 6 + 2] = cz;
+    const len = 2 + Math.random() * 4;
+    const back = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading)).normalize();
+    lineVerts[i * 6 + 3] = cx + back.x * len;
+    lineVerts[i * 6 + 4] = cy;
+    lineVerts[i * 6 + 5] = cz + back.z * len;
+  }
+  linesGeo.attributes.position.needsUpdate = true;
+}
+
+// ─── HUD Update ───────────────────────────────────────────────────────────────
+const scoreEl      = document.getElementById('score');
+const multiplierEl = document.getElementById('multiplier');
+const statAir      = document.getElementById('stat-air');
+const statFlips    = document.getElementById('stat-flips');
+const statSpins    = document.getElementById('stat-spins');
+const boostBar     = document.getElementById('boost-bar');
+const speedVal     = document.getElementById('speed-val');
+const airtimeWrap  = document.querySelector('#airtime-bar-wrap');
+const airtimeBar   = document.getElementById('airtime-bar');
+const bestValEl    = document.getElementById('best-val');
+
+function updateHUD() {
+  scoreEl.textContent = sessionScore.toLocaleString();
+  const speed = vel.length() * 3.6; // m/s to km/h
+  speedVal.textContent = Math.round(speed);
+
+  boostBar.style.width = (boostFuel * 100) + '%';
+
+  statAir.textContent   = airTime.toFixed(1) + 's';
+  statFlips.textContent = flipCount;
+  statSpins.textContent = spinCount;
+
+  if (!onGround) {
+    airtimeWrap.classList.add('visible');
+    airtimeBar.style.width = Math.min(airTime / MAX_AIRTIME * 100, 100) + '%';
+  } else {
+    airtimeWrap.classList.remove('visible');
+  }
+
+  const multi = 1 + flipCount * 0.5 + spinCount * 0.3;
+  if (multi > 1 && !onGround) {
+    multiplierEl.textContent = `${multi.toFixed(1)}x MULTIPLIER`;
+  } else {
+    multiplierEl.textContent = '';
+  }
+
+  bestValEl.textContent = Math.max(bestScore, sessionScore).toLocaleString();
+}
+
+// ─── Shadow follows bike ──────────────────────────────────────────────────────
+const shadowGeo = new THREE.CircleGeometry(0.7, 16);
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
+const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+shadowMesh.rotation.x = -Math.PI / 2;
+shadowMesh.position.y = 0.02;
+scene.add(shadowMesh);
+
+function updateShadow() {
+  shadowMesh.position.x = pos.x;
+  shadowMesh.position.z = pos.z;
+  const height = pos.y - getGroundY(pos.x, pos.z);
+  shadowMat.opacity = Math.max(0, 0.5 - height * 0.06);
+  const s = Math.max(0.3, 1 - height * 0.05);
+  shadowMesh.scale.set(s, s, s);
+}
+
+// ─── Neon Track Border Lights ─────────────────────────────────────────────────
+const neonColors = [0x00ffff, 0xff00ff, 0x00ff88];
+for (let i = 0; i < 12; i++) {
+  const angle = (i / 12) * Math.PI * 2;
+  const r = 90 + Math.sin(i * 1.3) * 20;
+  const x = Math.cos(angle) * r;
+  const z = Math.sin(angle) * r;
+  const light = new THREE.PointLight(neonColors[i % 3], 0.8, 30);
+  light.position.set(x, 0.5, z);
+  scene.add(light);
+  const marker = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.2, 1.2, 6),
+    new THREE.MeshStandardMaterial({ color: neonColors[i % 3], emissive: neonColors[i % 3], emissiveIntensity: 2 })
+  );
+  marker.position.set(x, 0.6, z);
+  scene.add(marker);
+}
+
+// ─── Init Camera ─────────────────────────────────────────────────────────────
+camPos.set(0, 5, 10);
+camTarget.set(0, 1, 0);
+camera.position.copy(camPos);
+camera.lookAt(camTarget);
+
+// ─── Main Loop ────────────────────────────────────────────────────────────────
+let lastTime = performance.now();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  updatePhysics(dt);
+  updateWheels(dt);
+  updateMotoTransform();
+  updateCamera(dt);
+  updateExhaust(dt);
+  updateSpeedLines(dt);
+  updateShadow();
+  updateHUD();
+
+  renderer.render(scene, camera);
+}
+
+animate(performance.now());
+</script>
+</body>
+</html>
